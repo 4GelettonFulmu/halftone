@@ -5,59 +5,20 @@
 }
 
 body {
-    font-family: 'Arial', sans-serif;
-    background: #1a1a1a;
-    color: #fff;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 100vh;
-    padding: 20px;
-}
-
-#container {
-    text-align: center;
-    max-width: 1200px;
-    width: 100%;
-}
-
-#info {
-    margin-bottom: 20px;
-}
-
-h1 {
-    font-size: 2.5rem;
-    margin-bottom: 10px;
-    background: linear-gradient(45deg, #ff6b6b, #4ecdc4, #45b7d1);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-}
-
-#status {
-    font-size: 1.2rem;
-    color: #4ecdc4;
-    margin-bottom: 10px;
-    font-weight: bold;
-}
-
-.instructions {
-    font-size: 1rem;
-    color: #aaa;
-    max-width: 600px;
-    margin: 0 auto;
+    background: #000;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
 }
 
 #canvas-container {
+    width: 100vw;
+    height: 100vh;
     display: flex;
     justify-content: center;
     align-items: center;
-    border-radius: 10px;
-    overflow: hidden;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
 }
 
 canvas {
     display: block;
-    border-radius: 10px;
 }

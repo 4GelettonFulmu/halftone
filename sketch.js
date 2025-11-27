@@ -1,7 +1,6 @@
 let video;
 let handPose;
 let hands = [];
-let statusElement;
 
 // Halftone settings
 let dotSize = 8;
@@ -17,8 +16,8 @@ let isFist = false;
 let particles = [];
 
 // Canvas dimensions
-const canvasWidth = 640;
-const canvasHeight = 480;
+let canvasWidth;
+let canvasHeight;
 
 function preload() {
     // Load the handPose model
@@ -26,6 +25,9 @@ function preload() {
 }
 
 function setup() {
+    canvasWidth = windowWidth;
+    canvasHeight = windowHeight;
+
     let canvas = createCanvas(canvasWidth, canvasHeight);
     canvas.parent('canvas-container');
 
@@ -34,14 +36,8 @@ function setup() {
     video.size(canvasWidth, canvasHeight);
     video.hide();
 
-    statusElement = document.getElementById('status');
-
     // Start detecting hands
     handPose.detectStart(video, gotHands);
-
-    setTimeout(() => {
-        statusElement.textContent = 'Ready! Make a fist to interact.';
-    }, 2000);
 }
 
 function draw() {
@@ -113,12 +109,6 @@ function checkFistTransition() {
     // Detect when fist is released (transition from fist to open hand)
     if (wasFist && !isFist && contractionAmount > 0.5) {
         createBurst();
-        statusElement.textContent = 'Burst! 💥';
-        setTimeout(() => {
-            statusElement.textContent = 'Ready! Make a fist to interact.';
-        }, 1000);
-    } else if (isFist && !wasFist) {
-        statusElement.textContent = 'Fist detected! Contracting...';
     }
 
     wasFist = isFist;
@@ -262,4 +252,11 @@ function updateParticles() {
             particles.splice(i, 1);
         }
     }
+}
+
+function windowResized() {
+    canvasWidth = windowWidth;
+    canvasHeight = windowHeight;
+    resizeCanvas(canvasWidth, canvasHeight);
+    video.size(canvasWidth, canvasHeight);
 }
