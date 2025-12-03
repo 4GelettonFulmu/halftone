@@ -1,28 +1,19 @@
 let video;
-let handPose;
-let hands = [];
+let mic;
+let audioLevel = 0;
+let smoothedLevel = 0;
 
 // Halftone settings
 let dotSize = 8;
 let dotSpacing = 10;
-let contractionAmount = 0;
-let targetContraction = 0;
 
-// Fist detection
-let wasFist = false;
-let isFist = false;
-
-// Particles for burst effect
-let particles = [];
+// Vibration effect
+let vibrationAmount = 0;
+let vibrationSpeed = 0;
 
 // Canvas dimensions
 let canvasWidth;
 let canvasHeight;
-
-function preload() {
-    // Load the handPose model
-    handPose = ml5.handPose({flipped: true});
-}
 
 function setup() {
     canvasWidth = windowWidth;
@@ -36,82 +27,27 @@ function setup() {
     video.size(canvasWidth, canvasHeight);
     video.hide();
 
-    // Start detecting hands
-    handPose.detectStart(video, gotHands);
+    // Create audio input
+    mic = new p5.AudioIn();
+    mic.start();
 }
 
 function draw() {
     background(20);
 
-    // Update contraction smoothly
-    contractionAmount = lerp(contractionAmount, targetContraction, 0.1);
+    // Get audio level and smooth it
+    audioLevel = mic.getLevel();
+    smoothedLevel = lerp(smoothedLevel, audioLevel, 0.2);
 
-    // Draw halftone effect
+    // Map audio level to vibration amount (0-1 range)
+    vibrationAmount = map(smoothedLevel, 0, 0.3, 0, 1);
+    vibrationAmount = constrain(vibrationAmount, 0, 1);
+
+    // Update vibration speed based on audio
+    vibrationSpeed += smoothedLevel * 50;
+
+    // Draw halftone effect with audio reactivity
     drawHalftone();
-
-    // Update and draw particles
-    updateParticles();
-
-    // Check for fist state changes
-    checkFistTransition();
-}
-
-function gotHands(results) {
-    hands = results;
-
-    // Detect if fist is clenched
-    if (hands.length > 0) {
-        isFist = detectFist(hands[0]);
-    } else {
-        isFist = false;
-    }
-
-    // Update target contraction based on fist state
-    if (isFist) {
-        targetContraction = 1.0;
-    } else {
-        targetContraction = 0.0;
-    }
-}
-
-function detectFist(hand) {
-    // Get landmarks
-    const landmarks = hand.keypoints;
-
-    // Index: 0 = wrist, 4 = thumb tip, 8 = index tip, 12 = middle tip, 16 = ring tip, 20 = pinky tip
-    const wrist = landmarks[0];
-    const thumbTip = landmarks[4];
-    const indexTip = landmarks[8];
-    const middleTip = landmarks[12];
-    const ringTip = landmarks[16];
-    const pinkyTip = landmarks[20];
-
-    // Calculate distances from fingertips to wrist
-    const indexDist = dist(indexTip.x, indexTip.y, wrist.x, wrist.y);
-    const middleDist = dist(middleTip.x, middleTip.y, wrist.x, wrist.y);
-    const ringDist = dist(ringTip.x, ringTip.y, wrist.x, wrist.y);
-    const pinkyDist = dist(pinkyTip.x, pinkyTip.y, wrist.x, wrist.y);
-
-    // Calculate average distance
-    const avgDist = (indexDist + middleDist + ringDist + pinkyDist) / 4;
-
-    // Get palm base reference (landmark 9 - middle finger base)
-    const palmBase = landmarks[9];
-    const palmDist = dist(palmBase.x, palmBase.y, wrist.x, wrist.y);
-
-    // If fingertips are close to palm (ratio is small), it's a fist
-    const ratio = avgDist / palmDist;
-
-    return ratio < 1.5; // Threshold for fist detection
-}
-
-function checkFistTransition() {
-    // Detect when fist is released (transition from fist to open hand)
-    if (wasFist && !isFist && contractionAmount > 0.5) {
-        createBurst();
-    }
-
-    wasFist = isFist;
 }
 
 function drawHalftone() {
@@ -137,120 +73,62 @@ function drawHalftone() {
             // Map brightness to dot size
             let size = map(brightness, 0, 255, dotSpacing * 0.9, 2);
 
-            // Apply contraction effect
-            if (contractionAmount > 0) {
-                let centerX = canvasWidth / 2;
-                let centerY = canvasHeight / 2;
+            // Apply vibration effect based on audio
+            let offsetX = 0;
+            let offsetY = 0;
 
-                // Calculate distance from center
-                let dx = x - centerX;
-                let dy = y - centerY;
+            if (vibrationAmount > 0.05) {
+                // Create wave-like vibration pattern
+                let noiseVal = noise(x * 0.02, y * 0.02, vibrationSpeed * 0.01);
+                let angle = noiseVal * TWO_PI;
 
-                // Apply contraction - pull dots toward center
-                let contractionFactor = 1 - contractionAmount * 0.4;
-                let newX = centerX + dx * contractionFactor;
-                let newY = centerY + dy * contractionFactor;
+                // Vibration amplitude increases with audio level
+                let amplitude = vibrationAmount * 15;
 
-                // Increase dot size during contraction for visual effect
-                size *= (1 + contractionAmount * 0.3);
+                offsetX = cos(angle) * amplitude;
+                offsetY = sin(angle) * amplitude;
 
-                // Draw the halftone dot in black and white
-                fill(brightness);
-                noStroke();
-                circle(newX, newY, size);
-            } else {
-                // Normal halftone rendering
-                fill(brightness);
-                noStroke();
-                circle(x, y, size);
+                // Increase dot size during vibration
+                size *= (1 + vibrationAmount * 0.5);
             }
+
+            // Calculate final position
+            let finalX = x + offsetX;
+            let finalY = y + offsetY;
+
+            // Map audio level to color
+            let dotColor = getColorForLevel(vibrationAmount, brightness);
+
+            fill(dotColor);
+            noStroke();
+            circle(finalX, finalY, size);
         }
     }
 }
 
-function createBurst() {
-    // Create particles from the current halftone positions
-    video.loadPixels();
-
-    for (let y = 0; y < canvasHeight; y += dotSpacing * 2) {
-        for (let x = 0; x < canvasWidth; x += dotSpacing * 2) {
-            // Get pixel color from video (flipped)
-            let flippedX = canvasWidth - x;
-            let index = (flippedX + y * canvasWidth) * 4;
-
-            let r = video.pixels[index];
-            let g = video.pixels[index + 1];
-            let b = video.pixels[index + 2];
-            let a = video.pixels[index + 3];
-
-            // Only create particles where there's content
-            if (a > 10) {
-                let brightness = (r + g + b) / 3;
-
-                // Only create particles from darker areas (body silhouette)
-                if (brightness < 180) {
-                    // Calculate position with contraction applied
-                    let centerX = canvasWidth / 2;
-                    let centerY = canvasHeight / 2;
-                    let dx = x - centerX;
-                    let dy = y - centerY;
-                    let contractionFactor = 1 - contractionAmount * 0.4;
-                    let startX = centerX + dx * contractionFactor;
-                    let startY = centerY + dy * contractionFactor;
-
-                    // Create particle with random colorful colors
-                    particles.push({
-                        x: startX,
-                        y: startY,
-                        vx: random(-8, 8),
-                        vy: random(-8, 8),
-                        size: random(5, 15),
-                        color: color(random(100, 255), random(100, 255), random(100, 255)),
-                        life: 255,
-                        rotation: random(TWO_PI)
-                    });
-                }
-            }
-        }
-    }
-}
-
-function updateParticles() {
-    // Update and draw all particles
-    for (let i = particles.length - 1; i >= 0; i--) {
-        let p = particles[i];
-
-        // Update position
-        p.x += p.vx;
-        p.y += p.vy;
-
-        // Apply gravity
-        p.vy += 0.3;
-
-        // Add some drag
-        p.vx *= 0.98;
-        p.vy *= 0.98;
-
-        // Update rotation
-        p.rotation += 0.1;
-
-        // Fade out
-        p.life -= 3;
-
-        // Draw particle as a square
-        push();
-        translate(p.x, p.y);
-        rotate(p.rotation);
-        fill(red(p.color), green(p.color), blue(p.color), p.life);
-        noStroke();
-        rectMode(CENTER);
-        rect(0, 0, p.size, p.size);
-        pop();
-
-        // Remove dead particles
-        if (p.life <= 0 || p.y > canvasHeight + 50) {
-            particles.splice(i, 1);
-        }
+function getColorForLevel(level, brightness) {
+    // Map volume level to different colors
+    if (level < 0.1) {
+        // Very quiet - grayscale (black and white)
+        return color(brightness);
+    } else if (level < 0.3) {
+        // Quiet - blue tones
+        let blueAmount = map(level, 0.1, 0.3, 0, 255);
+        return color(brightness * 0.5, brightness * 0.7, brightness * 0.5 + blueAmount);
+    } else if (level < 0.5) {
+        // Medium - green/cyan tones
+        let greenAmount = map(level, 0.3, 0.5, 0, 255);
+        return color(brightness * 0.3, brightness * 0.5 + greenAmount, brightness * 0.8);
+    } else if (level < 0.7) {
+        // Loud - yellow/orange tones
+        let yellowR = map(level, 0.5, 0.7, brightness * 0.3, 255);
+        let yellowG = map(level, 0.5, 0.7, brightness * 0.5, 200);
+        return color(yellowR, yellowG, brightness * 0.2);
+    } else {
+        // Very loud - red/magenta tones
+        let redAmount = map(level, 0.7, 1.0, 200, 255);
+        let magentaB = map(level, 0.7, 1.0, 0, 150);
+        return color(redAmount, brightness * 0.3, magentaB);
     }
 }
 
